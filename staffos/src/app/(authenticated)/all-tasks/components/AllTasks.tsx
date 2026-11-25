@@ -1789,6 +1789,8 @@ export default function TasksHub() {
 
   /* ── normalise ── */
   const userMap = useMemo(() => Object.fromEntries(users.map(u => [u.id, u.full_name])), [users]);
+  // Each person's own firm, used when a task or occurrence has no firm of its own
+  const userFirmMap = useMemo(() => Object.fromEntries(users.map(u => [u.id, u.firm_id || null])), [users]);
   const catMap = useMemo(() => Object.fromEntries(categories.map(c => [c.id, c.name])), [categories]);
   const catSlugMap = useMemo(() => Object.fromEntries(categories.map(c => [c.slug, c.name])), [categories]);
   const clientMap = useMemo(() => Object.fromEntries(clients.map(c => [c.id, c.name])), [clients]);
@@ -1800,6 +1802,7 @@ export default function TasksHub() {
 
   const rows: Row[] = useMemo(() => rawTasks.map((t: any): Row => {
     if (t.__source === 'instance') {
+      const occFirm: string | null = t.firm_id || userFirmMap[t.assigned_to] || null;
       const st = t.status === 'completed' ? 'completed' : t.status === 'cancelled' ? 'cancelled' : 'not_started';
       return {
         key: `instance-${t.id}`, id: t.id, source: 'instance',
@@ -1811,7 +1814,8 @@ export default function TasksHub() {
         assigned_by: rowText.recurringSchedule, client: t.client_org_name || '', category: '',
         recurring: true, frequency: t.recurring_tasks?.frequency || null,
         blocked: false, progress: 0, est_hours: 0,
-        completed_at: t.completion_datetime || null, created_at: t.created_at || '', collaborator: false, firm_id: null,
+        completed_at: t.completion_datetime || null, created_at: t.created_at || '', collaborator: false,
+        firm_id: occFirm, firm_ids: occFirm ? [occFirm] : null,
         mine: true, invite: false, collabs: [],
         recurring_task_id: t.recurring_task_id || null,
       };
@@ -1822,6 +1826,7 @@ export default function TasksHub() {
     const assigneeNames = names.length ? names : single && single !== 'Unassigned' ? [single] : [];
     const mine = t.assigned_to === uid || t.assigned_to_user_id === uid || ids.includes(uid || '');
     const status = normStatus(t);
+    const taskFirm: string | null = t.firm_id || (!(t.firm_ids || []).length ? userFirmMap[t.assigned_to] : null) || null;
     return {
       key: `task-${t.id}`, id: t.id, source: 'task',
       title: t.title || rowText.untitled, description: t.description || '', status,
@@ -1840,10 +1845,10 @@ export default function TasksHub() {
       mine: mine || uid === t.creator_id,
       invite: !!t.__invite,
       collabs: (t.__collabs || []).map((c: any) => ({ name: userMap[c.user_id] || rowText.unknown, status: c.status || 'accepted' })),
-      firm_id: t.firm_id || null,
-      firm_ids: t.firm_ids || (t.firm_id ? [t.firm_id] : null),
+      firm_id: taskFirm,
+      firm_ids: t.firm_ids || (taskFirm ? [taskFirm] : null),
     };
-  }).filter(r => r.status !== 'cancelled'), [rawTasks, userMap, catMap, catSlugMap, clientMap, uid, userName, rowText]);
+  }).filter(r => r.status !== 'cancelled'), [rawTasks, userMap, userFirmMap, catMap, catSlugMap, clientMap, uid, userName, rowText]);
 
   /* ── derived: type filter → KPIs → visible list ── */
   const firmRows = useMemo(
